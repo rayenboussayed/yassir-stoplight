@@ -3547,3 +3547,361 @@ paths:
                     success: false
                     message: "Error retrieving driver insights"
                     errorMessageKey: "ERROR_DRIVER_INSIGHTS"
+
+  /intercity/v1/trips/ongoing:
+    get:
+      summary: Get the driver's current ongoing intercity trip with all passengers and updated seats. actual path will be <baseurl>/b2c/driver/
+      description: |
+        Returns the intercity trip the driver is currently operating. A trip is ongoing when it is in an active
+        status and its departure time has passed. Every confirmed passenger is returned with the rider profile
+        and the rider payment, and the seat counters are read fresh on every call so seat edits and
+        cancellations are reflected immediately.
+
+        The trip object follows the same shape and keys as GET /intercity/v1/trip/{tripId}.
+        When the driver has no ongoing trip, success is true and trip is null.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: driver_id
+          required: true
+          schema:
+            type: string
+          description: Driver ID
+        - in: header
+          name: app_language
+          required: false
+          schema:
+            type: string
+            default: en
+          description: Preferred language for currency and tax labels (e.g. en, fr, ar)
+        - in: query
+          name: location
+          required: false
+          schema:
+            type: string
+          description: Driver location as "lat,lng", used to compute the distance to pickup
+      responses:
+        '200':
+          description: Ongoing trip retrieved successfully, or trip null when the driver has none
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  trip:
+                    type: object
+                    nullable: true
+                    properties:
+                      id:
+                        type: string
+                      tripUid:
+                        type: string
+                      status:
+                        type: string
+                        description: Intercity trip status, for example STARTED
+                      finishedAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      pickup:
+                        type: object
+                        properties:
+                          address:
+                            type: string
+                          city:
+                            type: string
+                          distance:
+                            type: number
+                            nullable: true
+                          departureTime:
+                            type: string
+                            format: date-time
+                          lat:
+                            type: number
+                          lng:
+                            type: number
+                      destination:
+                        type: object
+                        properties:
+                          address:
+                            type: string
+                          arrivalTime:
+                            type: string
+                            format: date-time
+                          city:
+                            type: string
+                          lat:
+                            type: number
+                          lng:
+                            type: number
+                      price:
+                        type: number
+                        description: Price per seat
+                      maxSeats:
+                        type: number
+                      tripSeats:
+                        type: number
+                        description: Seats stored on the trip, the counter used for booking availability
+                      bookedSeats:
+                        type: number
+                        description: Sum of seats across confirmed bookings, the passenger manifest
+                      remainingSeats:
+                        type: number
+                        description: maxSeats minus tripSeats, same meaning as in the trip detail API
+                      paymentMethod:
+                        type: string
+                        example: CASH
+                      tripCostWithTax:
+                        type: number
+                        description: Total trip cost including taxes based on booked seats
+                      currency:
+                        type: string
+                      currencyLabel:
+                        type: string
+                      driverProfile:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                          phone:
+                            type: string
+                          picture:
+                            type: string
+                          name:
+                            type: string
+                          rating:
+                            type: number
+                          car:
+                            type: object
+                            properties:
+                              make:
+                                type: string
+                              model:
+                                type: string
+                              color:
+                                type: string
+                              immat:
+                                type: string
+                      tripCostBreakDown:
+                        type: object
+                        description: Cost breakdown for the driver
+                        properties:
+                          netEarning:
+                            type: number
+                          yassirFee:
+                            type: number
+                          driverToYassir:
+                            type: number
+                          yassirToDriver:
+                            type: number
+                          appliedTaxesRider:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                label:
+                                  type: string
+                                amount:
+                                  type: number
+                          appliedTaxesDriver:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                label:
+                                  type: string
+                                amount:
+                                  type: number
+                      bookings:
+                        type: array
+                        description: Every confirmed passenger of the ongoing trip
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            seats:
+                              type: number
+                            isPrivate:
+                              type: boolean
+                            linkedTrip:
+                              type: object
+                              nullable: true
+                            riderProfile:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                rider:
+                                  type: string
+                                email:
+                                  type: string
+                                fullName:
+                                  type: string
+                                firstName:
+                                  type: string
+                                lastName:
+                                  type: string
+                                gender:
+                                  type: string
+                                phone:
+                                  type: string
+                                rating:
+                                  type: number
+                                reviewCount:
+                                  type: number
+                            riderPay:
+                              type: object
+                              properties:
+                                amount:
+                                  type: number
+                                amountWithoutTax:
+                                  type: number
+                                tax:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      label:
+                                        type: string
+                                      amount:
+                                        type: number
+              examples:
+                ongoing-trip:
+                  summary: Ongoing trip with two passengers and updated seats
+                  value:
+                    success: true
+                    trip:
+                      id: "6550f8a8e4b0a2f9c8b0e1a3"
+                      tripUid: "ABC123XYZ"
+                      status: "STARTED"
+                      finishedAt: null
+                      pickup:
+                        address: "Abadla, Béchar, Algérie"
+                        city: "Béchar"
+                        distance: 51997
+                        departureTime: "2026-02-01T10:00:00.000Z"
+                        lat: 31.021289
+                        lng: -2.719016
+                      destination:
+                        address: "Abalessa, Tamanrasset, Algérie"
+                        arrivalTime: "2026-02-01T11:06:39.000Z"
+                        city: "Tamanrasset"
+                        lat: 22.893424
+                        lng: 4.850719
+                      price: 800
+                      maxSeats: 4
+                      tripSeats: 3
+                      bookedSeats: 3
+                      remainingSeats: 1
+                      paymentMethod: "CASH"
+                      tripCostWithTax: 2550
+                      currency: "DZD"
+                      currencyLabel: "DZD"
+                      driverProfile:
+                        id: "63a1853f465b7f0008e6f0e4"
+                        phone: "+213600000000"
+                        picture: "https://example.com/driver001.jpg"
+                        name: "John Doe"
+                        rating: 4.8
+                        car:
+                          make: "Toyota"
+                          model: "Corolla"
+                          color: "Blue"
+                          immat: "123-ABC-45"
+                      tripCostBreakDown:
+                        netEarning: 1824
+                        yassirFee: 480
+                        driverToYassir: 726
+                        yassirToDriver: 0
+                        appliedTaxesRider:
+                          - label: "Stamp Duty"
+                            amount: 150
+                        appliedTaxesDriver:
+                          - label: "Driver Benefit"
+                            amount: 96
+                      bookings:
+                        - id: "6550f8a8e4b0a2f9c8b0e1a4"
+                          seats: 1
+                          isPrivate: false
+                          linkedTrip: null
+                          riderPay:
+                            amount: 850
+                            amountWithoutTax: 800
+                            tax:
+                              - label: "Stamp Duty"
+                                amount: 50
+                          riderProfile:
+                            id: "6550f8a8e4b0a2f9c8b0e1a5"
+                            rider: "6550f8a8e4b0a2f9c8b0e1a5"
+                            email: "rider1@example.com"
+                            fullName: "Alice Smith"
+                            firstName: "Alice"
+                            lastName: "Smith"
+                            gender: "female"
+                            phone: "+213600000001"
+                            rating: 4.5
+                            reviewCount: 10
+                        - id: "6550f8a8e4b0a2f9c8b0e1a6"
+                          seats: 2
+                          isPrivate: false
+                          linkedTrip: null
+                          riderPay:
+                            amount: 1700
+                            amountWithoutTax: 1600
+                            tax:
+                              - label: "Stamp Duty"
+                                amount: 100
+                          riderProfile:
+                            id: "6550f8a8e4b0a2f9c8b0e1a7"
+                            rider: "6550f8a8e4b0a2f9c8b0e1a7"
+                            email: "rider2@example.com"
+                            fullName: "Bob Johnson"
+                            firstName: "Bob"
+                            lastName: "Johnson"
+                            gender: "male"
+                            phone: "+213600000002"
+                            rating: 4.7
+                            reviewCount: 8
+                no-ongoing-trip:
+                  summary: Driver has no ongoing trip
+                  value:
+                    success: true
+                    trip: null
+        '400':
+          description: Bad request, invalid or missing parameters
+          content:
+            application/json:
+              examples:
+                missing_driver_id:
+                  summary: Missing driver ID header
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Driver ID is required"
+                invalid_driver_id:
+                  summary: Driver ID is not a valid id
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Driver ID is required"
+                invalid_location:
+                  summary: Malformed location query
+                  value:
+                    success: false
+                    errorMessageKey: "INVALID_LOCATION"
+                    errorMessage: "Invalid location"
+        '500':
+          description: Server error
+          content:
+            application/json:
+              examples:
+                server_error:
+                  summary: Internal server error
+                  value:
+                    success: false
+                    errorMessageKey: "ERROR_TRIP_DETAIL"
+                    errorMessage: "Error in getting the trip detail"
