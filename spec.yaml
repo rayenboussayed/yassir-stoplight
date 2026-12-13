@@ -2107,6 +2107,12 @@ paths:
                   path:
                     type: string
                     description: Path string
+                  finishingRadiusMeters:
+                    type: number
+                    description: Distance to drop-off in meters used for calculation, finish sheet, and trip details screen (fixed value for clients; server-side trip finish gating uses separate per-service config)
+                  distanceStartMinutesBeforeDropoff:
+                    type: number
+                    description: Start reading location and calculating distance to drop-off when remaining ETA to drop-off is within this many minutes, recomputed as ETA updates (fixed value for clients)
               examples:
                 with-data:
                   summary: Example with some data
@@ -2114,6 +2120,8 @@ paths:
                     maxSeats: 4
                     bookingMinTime: 1762142400000
                     bookingMaxTime: 1763236800000
+                    finishingRadiusMeters: 3000
+                    distanceStartMinutesBeforeDropoff: 30
 
         '500':
           description: Server error
