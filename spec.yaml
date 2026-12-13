@@ -2095,18 +2095,30 @@ paths:
               schema:
                 type: object
                 properties:
+                  maxSeats:
+                    type: number
+                    description: Number of seats in car
                   bookingMinTime:
                     type: number
                     description: Minimum time for future booking
                   bookingMaxTime:
                     type: number
                     description: Maximum time for future booking
-                  maxSeats:
+                  crossSellBookingMinMinutes:
                     type: number
-                    description: Number of seats in car
-                  path:
-                    type: string
-                    description: Path string
+                    description: Minimum minutes before departure for cross-sell booking
+                  departSoonThresholdMinutes:
+                    type: number
+                    description: Search highlight window — badge "Depart Soon" when departureTime minus now is within this many minutes
+                  closestMatchWindowMinutes:
+                    type: number
+                    description: Search highlight window — badge "Closest Match" when abs(departureTime minus requested datetime) is within this many minutes
+                  finishingRadiusMeters:
+                    type: number
+                    description: Intercity finishing radius in meters (fixed value for clients; server-side trip finish gating uses separate per-service config)
+                  distanceCalculationStartMinutesBeforeDropoff:
+                    type: number
+                    description: Start reading location and calculating distance to drop-off when remaining ETA to drop-off is within this many minutes, recomputed as ETA updates (fixed value for clients)
               examples:
                 with-data:
                   summary: Example with some data
@@ -2114,6 +2126,11 @@ paths:
                     maxSeats: 4
                     bookingMinTime: 1762142400000
                     bookingMaxTime: 1763236800000
+                    crossSellBookingMinMinutes: 90
+                    departSoonThresholdMinutes: 120
+                    closestMatchWindowMinutes: 60
+                    finishingRadiusMeters: 3000
+                    distanceCalculationStartMinutesBeforeDropoff: 30
 
         '500':
           description: Server error
