@@ -3519,7 +3519,10 @@ paths:
         recalculate from the new seat count in one transaction. Sending the
         already stored count passes validation as a no-op. Refetching
         GET /intercity/v1/trip/{tripId} afterwards returns the new seats
-        and money values.
+        and money values. Tax labels and currencyLabel on that refetch
+        localize from the app_language header (en, fr, ar), with English
+        and tax code fallbacks when a tax label has no entry for the
+        requested language. Error keys stay stable across languages.
       security:
         - bearerAuth: []
       parameters:
@@ -3535,6 +3538,14 @@ paths:
           schema:
             type: string
           description: Driver ID, must own the trip
+        - in: header
+          name: app_language
+          required: false
+          schema:
+            type: string
+            enum: [en, fr, ar]
+            default: en
+          description: Language for tax labels and currencyLabel on the refetched trip detail
       requestBody:
         required: true
         content:
