@@ -3905,3 +3905,148 @@ paths:
                     success: false
                     errorMessageKey: "ERROR_TRIP_DETAIL"
                     errorMessage: "Error in getting the trip detail"
+
+  /intercity/v1/trips/{tripId}/update-seat:
+    post:
+      summary: Update traveled seats for one booking. Actual path will be <baseurl>/b2c/driver/intercity/v1/trips/{tripId}/update-seat
+      description: |
+        The driver reports how many seats of one booking actually traveled.
+        A value of 0 means the rider did not join: the booking money
+        recalculates to 0, the rider leaves the trip rider list, and the
+        rider no longer appears in history or invoicing. Only the trip
+        driver can call this, and only while the trip status is STARTED.
+        Price, taxes, Yassir fee and driver shares
+        recalculate from the new seat count in one transaction. Sending the
+        already stored count passes validation as a no-op. Refetching
+        GET /intercity/v1/trip/{tripId} afterwards returns the new seats
+        and money values.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema:
+            type: string
+          description: Intercity trip ID
+        - in: header
+          name: driver_id
+          required: true
+          schema:
+            type: string
+          description: Driver ID, must own the trip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bookingId
+                - seats
+              properties:
+                bookingId:
+                  type: string
+                  description: Booking to update, must belong to the path trip
+                seats:
+                  type: integer
+                  minimum: 0
+                  description: Traveled seats for this booking, 0 when the rider did not join
+            examples:
+              decrease:
+                summary: Rider traveled with fewer seats than booked
+                value:
+                  bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                  seats: 1
+              no-show:
+                summary: Rider did not join
+                value:
+                  bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                  seats: 0
+      responses:
+        '200':
+          description: Booking seats updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  seats:
+                    type: integer
+                    description: Stored seat count after the update
+              examples:
+                success:
+                  summary: Example success response
+                  value:
+                    success: true
+                    message: "Booking seats updated successfully"
+                    seats: 1
+        '400':
+          description: Bad request, invalid or missing parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  errorMessageKey:
+                    type: string
+                  errorMessage:
+                    type: string
+              examples:
+                invalid_seats:
+                  summary: Seats out of range
+                  value:
+                    success: false
+                    errorMessageKey: "SEATS_OUT_OF_RANGE"
+                    errorMessage: "Seats must be between 0 and 4"
+        '403':
+          description: Trip belongs to another driver, or the trip status does not allow edits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  errorMessageKey:
+                    type: string
+                  errorMessage:
+                    type: string
+        '404':
+          description: Trip or booking not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  errorMessageKey: { type: string }
+                  errorMessage: { type: string }
+        '409':
+          description: Booking changed during update
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Example conflict response
+                  value:
+                    success: false
+                    errorMessageKey: "EDIT_CONFLICT"
+                    errorMessage: "Booking changed during update"
+        '500':
+          description: Server error
+          content:
+            application/json:
+              examples:
+                server_error:
+                  summary: Internal server error
+                  value:
+                    success: false
+                    errorMessageKey: "ERROR_DRIVER_UPDATE_SEAT"
+                    errorMessage: "Error updating the intercity booking seats"
