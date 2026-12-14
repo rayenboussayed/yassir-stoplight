@@ -3511,12 +3511,15 @@ paths:
       summary: Update traveled seats for one booking. Actual path will be <baseurl>/b2c/driver/intercity/v1/trips/{tripId}/update-seat
       description: |
         The driver reports how many seats of one booking actually traveled.
-        A value of 0 means the rider did not join: the booking money
-        recalculates to 0, the rider leaves the trip rider list, and the
+        A value of 0 means the rider did not join: the booking is canceled
+        and removed from the trip, its money entries are cleared, and the
         rider no longer appears in history or invoicing. Only the trip
         driver can call this, and only while the trip status is STARTED.
         Price, taxes, Yassir fee and driver shares
-        recalculate from the new seat count in one transaction. Sending the
+        recalculate from the new seat count in one transaction. Send every
+        adjustment in one bookings array at confirm time; the batch applies
+        all at once or not at all, and a legacy single bookingId and seats
+        body is still accepted as a one-item batch. Sending the
         already stored count passes validation as a no-op. Refetching
         GET /intercity/v1/trip/{tripId} afterwards returns the new seats
         and money values. Tax labels and currencyLabel on that refetch
@@ -3552,28 +3555,34 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-                - bookingId
-                - seats
               properties:
-                bookingId:
-                  type: string
-                  description: Booking to update, must belong to the path trip
-                seats:
-                  type: integer
-                  minimum: 0
-                  description: Traveled seats for this booking, 0 when the rider did not join
+                bookings:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: Every seat adjustment, applied in one transaction or not at all
+                  items:
+                    type: object
+                    required:
+                      - bookingId
+                      - seats
+                    properties:
+                      bookingId:
+                        type: string
+                        description: Booking to update, must belong to the path trip
+                      seats:
+                        type: integer
+                        minimum: 0
+                        description: Traveled seats for this booking, 0 when the rider did not join
             examples:
-              decrease:
-                summary: Rider traveled with fewer seats than booked
+              batch:
+                summary: One decrease and one no-show applied together
                 value:
-                  bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
-                  seats: 1
-              no-show:
-                summary: Rider did not join
-                value:
-                  bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
-                  seats: 0
+                  bookings:
+                    - bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                      seats: 1
+                    - bookingId: "6550f8a8e4b0a2f9c8b0e1a6"
+                      seats: 0
       responses:
         '200':
           description: Booking seats updated
@@ -3586,16 +3595,27 @@ paths:
                     type: boolean
                   message:
                     type: string
-                  seats:
-                    type: integer
-                    description: Stored seat count after the update
+                  bookings:
+                    type: array
+                    description: Stored seat count per booking after the update
+                    items:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                        seats:
+                          type: integer
               examples:
                 success:
                   summary: Example success response
                   value:
                     success: true
                     message: "Booking seats updated successfully"
-                    seats: 1
+                    bookings:
+                      - bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                        seats: 1
+                      - bookingId: "6550f8a8e4b0a2f9c8b0e1a6"
+                        seats: 0
         '400':
           description: Bad request, invalid or missing parameters
           content:
