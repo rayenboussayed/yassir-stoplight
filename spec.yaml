@@ -493,6 +493,225 @@ paths:
                     errorMessageKey: ERROR_CANCEL_TRIP
                     errorMessage: Error canceling the intercity trip
 
+  /intercity/v1/trips/{tripId}/update-seat:
+    post:
+      summary: Preview or save traveled-seat changes of intercity bookings. actual path will be <baseurl>/b2c/driver/
+      description: |
+        Price review and optional persistence for the driver finish flow. The
+        driver sends how many seats of each booking actually traveled (0 means
+        the rider did not join). With save false (the default) nothing is
+        persisted and only the recalculated manifest is returned. With save
+        true the same batch is applied in one transaction. Seats may only be
+        lowered or kept, never above the booked count.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-fA-F]{24}$'
+          description: Intercity trip ID
+        - in: header
+          name: driver_id
+          required: false
+          schema:
+            type: string
+          description: Driver ID
+        - in: header
+          name: app_language
+          required: false
+          schema:
+            type: string
+            default: en
+          description: Preferred language for the response (e.g. en, fr, ar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bookings:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required:
+                      - bookingId
+                      - seats
+                    properties:
+                      bookingId:
+                        type: string
+                        pattern: '^[0-9a-fA-F]{24}$'
+                      seats:
+                        type: integer
+                        minimum: 0
+                bookingId:
+                  type: string
+                  pattern: '^[0-9a-fA-F]{24}$'
+                  description: Legacy single-booking form, equivalent to a one-item bookings array
+                seats:
+                  type: integer
+                  minimum: 0
+                  description: Legacy single-booking seat count
+                save:
+                  type: boolean
+                  nullable: true
+                  default: false
+                  description: false or null prices only; true persists the batch, its history and the trip money
+            examples:
+              preview-request:
+                summary: Preview seat changes
+                value:
+                  bookings:
+                    - bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                      seats: 1
+              save-request:
+                summary: Save seat changes
+                value:
+                  bookings:
+                    - bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                      seats: 1
+                  save: true
+              legacy-request:
+                summary: Legacy single-booking form
+                value:
+                  bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                  seats: 1
+      responses:
+        "200":
+          description: Previewed prices, or the saved manifest when save is true
+          content:
+            application/json:
+              examples:
+                preview:
+                  summary: Previewed prices (nothing persisted)
+                  value:
+                    success: true
+                    message: "Seat prices calculated successfully"
+                    bookings:
+                      - bookingId: "6550f8a8e4b0a2f9c8b0e1a4"
+                        riderId: "6550f8a8e4b0a2f9c8b0e1a1"
+                        seats: 1
+                        bookedSeats: 2
+                        riderPay:
+                          amount: 1100
+                          amountWithoutTax: 1000
+                          tax:
+                            - label: "VAT"
+                              code: "VAT"
+                              amount: 100
+                        driverShare:
+                          benefitNet: 800
+                    trip:
+                      tripSeats: 1
+                      tripCost: 1000
+                      tripCostWithTax: 1100
+                      currency: "DZD"
+                      currencyLabel: "DA"
+                      driverShares:
+                        benefitNet: 800
+                      appliedTaxesRider:
+                        - label: "VAT"
+                          code: "VAT"
+                          amount: 100
+                      appliedTaxesDriver: []
+                saved:
+                  summary: save true applied the batch
+                  value:
+                    success: true
+                    saved: true
+                    message: "Seat prices saved successfully"
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              examples:
+                invalid_seats:
+                  value:
+                    success: false
+                    errorMessageKey: "SEATS_OUT_OF_RANGE"
+                    errorMessage: "Seats cannot exceed the booked seats (2)"
+                invalid_save:
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Save is optional and must be a boolean"
+        "403":
+          description: Trip belongs to another driver, trip not started, or private booking
+          content:
+            application/json:
+              examples:
+                invalid_status:
+                  value:
+                    success: false
+                    errorMessageKey: "INVALID_STATUS_FOR_EDIT"
+                    errorMessage: "Seats can only be previewed on a started trip"
+                save_not_editable:
+                  value:
+                    success: false
+                    errorMessageKey: "INVALID_STATUS_FOR_EDIT"
+                    errorMessage: "Seats can no longer be edited on this trip"
+                private_booking:
+                  value:
+                    success: false
+                    errorMessageKey: "PRIVATE_BOOKING_NOT_EDITABLE"
+                    errorMessage: "Private ride bookings cannot be edited"
+                driver_mismatch:
+                  value:
+                    success: false
+                    errorMessageKey: "VALIDATION_ERROR"
+                    errorMessage: "You are not authorized to perform this action"
+        "404":
+          description: Trip or booking not found
+          content:
+            application/json:
+              examples:
+                booking_not_found:
+                  value:
+                    success: false
+                    errorMessageKey: "NOT_FOUND"
+                    errorMessage: "Booking not found"
+                trip_not_found:
+                  value:
+                    success: false
+                    errorMessageKey: "NOT_FOUND"
+                    errorMessage: "Trip not found"
+        "409":
+          description: The rider holds another positive booking on the trip, or the batch changed during a save
+          content:
+            application/json:
+              examples:
+                sibling_booking:
+                  value:
+                    success: false
+                    errorMessageKey: "EDIT_CONFLICT"
+                    errorMessage: "Rider holds another positive booking on this trip"
+                save_conflict:
+                  value:
+                    success: false
+                    errorMessageKey: "EDIT_CONFLICT"
+                    errorMessage: "Booking changed during update"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              examples:
+                preview_error:
+                  value:
+                    success: false
+                    errorMessageKey: "ERROR_DRIVER_UPDATE_SEAT"
+                    errorMessage: "Error calculating driver seat prices"
+                save_error:
+                  value:
+                    success: false
+                    errorMessageKey: "ERROR_SAVE_DRIVER_SEAT"
+                    errorMessage: "Error saving driver seat prices"
+
+
   /intercity/v1/trips:
     get:
       summary: Get driver's upcoming or past intercity trips with bookings
@@ -1397,16 +1616,29 @@ paths:
           application/json:
             schema:
               type: object
+              required:
+                - bookingId
               properties:
                 bookingId:
                   type: string
                   description: The ID of the booking to cancel
-
+                reasonId:
+                  type: string
+                  description: Optional ID of a cancel reason selected from GET /common/trips/cancelreasons (ObjectId)
+                comment:
+                  type: string
+                  description: Optional free comment (max 1000 chars), only when comment_allowed=true
             examples:
               cancel-request:
                 summary: Example cancel request
                 value:
                   bookingId: "507f1f77bcf86cd799439011"
+              cancel-with-reason:
+                summary: Example cancel request with a catalog reason
+                value:
+                  bookingId: "507f1f77bcf86cd799439011"
+                  reasonId: "6ada09de864aa7c45a613318"
+                  comment: "Driver was late"
       security:
         - bearerAuth: []
       responses:
@@ -1441,6 +1673,36 @@ paths:
                     success: false
                     errorMessageKey: "REQUIRED_FIELD_ERROR"
                     errorMessage: "Booking ID is required and must be valid"
+                invalid_reason_id:
+                  summary: Invalid cancel reason ID
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Reason ID must be valid"
+                invalid_reason_type:
+                  summary: Invalid reason type
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Reason must be a string or an object"
+                reason_too_long:
+                  summary: Reason is too long
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Reason is too long"
+                invalid_comment_type:
+                  summary: Invalid comment type
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Comment must be a string"
+                comment_too_long:
+                  summary: Comment is too long
+                  value:
+                    success: false
+                    errorMessageKey: "REQUIRED_FIELD_ERROR"
+                    errorMessage: "Comment is too long"
                 already_canceled:
                   summary: Booking already canceled
                   value:
@@ -2064,6 +2326,15 @@ paths:
                   path:
                     type: string
                     description: Path string
+                  finishingRadiusMeters:
+                    type: number
+                    description: Distance to drop-off in meters used for calculation, finish sheet, and trip details screen (fixed value for clients; server-side trip finish gating uses separate per-service config)
+                  distanceStartMinutesBeforeDropoff:
+                    type: number
+                    description: Start reading location and calculating distance to drop-off when remaining ETA to drop-off is within this many minutes, recomputed as ETA updates (fixed value for clients)
+                  preEtaWindowMinutes:
+                    type: number
+                    description: Minutes before the estimated arrival at drop-off at which the finish flow opens for the driver; the finish screen also requires the driver to be inside the finishing radius (env-configurable for clients)
               examples:
                 with-data:
                   summary: Example with some data
@@ -2071,6 +2342,9 @@ paths:
                     maxSeats: 4
                     bookingMinTime: 1762142400000
                     bookingMaxTime: 1763236800000
+                    finishingRadiusMeters: 3000
+                    distanceStartMinutesBeforeDropoff: 30
+                    preEtaWindowMinutes: 15
 
         '500':
           description: Server error
@@ -3504,255 +3778,3 @@ paths:
                     success: false
                     message: "Error retrieving driver insights"
                     errorMessageKey: "ERROR_DRIVER_INSIGHTS"
-
-  /intercity/v1/trips/{tripId}/update-seat:
-    post:
-      summary: Preview prices for traveled-seat changes of intercity bookings. actual path will be <baseurl>/b2c/driver/
-      description: |
-        Dry-run price review for the driver finish flow. The driver sends how many
-        seats of each booking actually traveled (0 means the rider did not join) and
-        receives the recalculated manifest. Nothing is persisted. The same body is
-        sent again to the finish API, which applies the changes. Seats may only be
-        lowered or kept, never above the booked count. Omitted bookings preview and
-        finish as unchanged. Identical requests are safe to retry.
-      parameters:
-        - name: tripId
-          in: path
-          required: true
-          schema:
-            type: string
-            pattern: '^[0-9a-fA-F]{24}$'
-          description: The unique identifier of the intercity trip
-
-        - name: driver_id
-          in: header
-          required: true
-          schema:
-            type: string
-            pattern: '^[0-9a-fA-F]{24}$'
-          description: Driver ID owning the trip
-
-        - name: app_language
-          in: header
-          required: false
-          schema:
-            type: string
-            enum: [en, fr, ar]
-          description: Preferred language for tax and currency labels (defaults to en)
-
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [bookings]
-              properties:
-                bookings:
-                  type: array
-                  minItems: 1
-                  maxItems: 100
-                  description: Traveled seats per booking, unique canonical booking ids
-                  items:
-                    type: object
-                    required: [bookingId, seats]
-                    properties:
-                      bookingId:
-                        type: string
-                        pattern: '^[0-9a-fA-F]{24}$'
-                        description: The ID of the booking on this trip
-                      seats:
-                        type: integer
-                        minimum: 0
-                        description: Traveled seats (0 = rider no-show); never above the booked count
-
-            examples:
-              preview-two-bookings:
-                summary: One booking lowered to 1 seat, one no-show
-                value:
-                  bookings:
-                    - bookingId: "507f1f77bcf86cd799439012"
-                      seats: 1
-                    - bookingId: "507f1f77bcf86cd799439013"
-                      seats: 0
-
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Previewed prices (nothing persisted)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  message:
-                    type: string
-                  bookings:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        bookingId:
-                          type: string
-                        riderId:
-                          type: string
-                        seats:
-                          type: integer
-                          description: Traveled seats sent in the request
-                        bookedSeats:
-                          type: integer
-                          description: Stored seats on the booking (legacy missing or null reads as 1)
-                        riderPay:
-                          type: object
-                          properties:
-                            amount:
-                              type: number
-                            amountWithoutTax:
-                              type: number
-                            tax:
-                              type: array
-                              items:
-                                type: object
-                                properties:
-                                  label:
-                                    type: string
-                                  code:
-                                    type: string
-                                  amount:
-                                    type: number
-                        driverShare:
-                          type: object
-                  trip:
-                    type: object
-                    properties:
-                      tripSeats:
-                        type: integer
-                      tripCost:
-                        type: number
-                      tripCostWithTax:
-                        type: number
-                      currency:
-                        type: string
-                      currencyLabel:
-                        type: string
-                      driverShares:
-                        type: object
-                      appliedTaxesRider:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            label:
-                              type: string
-                            code:
-                              type: string
-                            amount:
-                              type: number
-                      appliedTaxesDriver:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            label:
-                              type: string
-                            code:
-                              type: string
-                            amount:
-                              type: number
-
-              examples:
-                success:
-                  summary: Example preview response
-                  value:
-                    success: true
-                    message: "Seat prices calculated successfully"
-                    bookings:
-                      - bookingId: "507f1f77bcf86cd799439012"
-                        riderId: "507f1f77bcf86cd799439021"
-                        seats: 1
-                        bookedSeats: 2
-                        riderPay:
-                          amount: 1100
-                          amountWithoutTax: 1000
-                          tax:
-                            - label: "VAT"
-                              code: "VAT"
-                              amount: 100
-                        driverShare:
-                          benefitNet: 800
-                    trip:
-                      tripSeats: 1
-                      tripCost: 1000
-                      tripCostWithTax: 1100
-                      currency: "DZD"
-                      currencyLabel: "DA"
-                      driverShares:
-                        benefitNet: 800
-                      appliedTaxesRider:
-                        - label: "VAT"
-                          code: "VAT"
-                          amount: 100
-                      appliedTaxesDriver: []
-
-        '400':
-          description: Invalid body or seats above the booked count
-          content:
-            application/json:
-              examples:
-                invalid_body:
-                  summary: Missing or malformed bookings array
-                  value:
-                    success: false
-                    errorMessageKey: "REQUIRED_FIELD_ERROR"
-                    errorMessage: "Bookings is required and must be a non-empty array of at most 100 seat updates"
-                invalid_seats:
-                  summary: Seats exceed the booked count
-                  value:
-                    success: false
-                    errorMessageKey: "SEATS_OUT_OF_RANGE"
-                    errorMessage: "Seats cannot exceed the booked seats (2)"
-
-        '403':
-          description: Trip belongs to another driver, trip not started, or private booking
-          content:
-            application/json:
-              examples:
-                trip_not_started:
-                  summary: Trip is not started
-                  value:
-                    success: false
-                    errorMessageKey: "INVALID_STATUS_FOR_EDIT"
-                    errorMessage: "Seats can only be previewed on a started trip"
-                private_booking:
-                  summary: Private ride booking
-                  value:
-                    success: false
-                    errorMessageKey: "PRIVATE_BOOKING_NOT_EDITABLE"
-                    errorMessage: "Private ride bookings cannot be edited"
-
-        '404':
-          description: Trip or booking not found
-          content:
-            application/json:
-              examples:
-                not_found:
-                  summary: Booking not on this trip
-                  value:
-                    success: false
-                    errorMessageKey: "NOT_FOUND"
-                    errorMessage: "Booking not found"
-
-        '500':
-          description: Server error
-          content:
-            application/json:
-              examples:
-                server_error:
-                  summary: Example error response
-                  value:
-                    success: false
-                    errorMessageKey: "ERROR_DRIVER_UPDATE_SEAT"
-                    errorMessage: "Error calculating driver seat prices"
